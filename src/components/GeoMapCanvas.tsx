@@ -62,10 +62,15 @@ function siteLatLng(site: HeritageSite, isWgs: boolean): [number, number] {
   return [lat, lon];
 }
 
+const KEEP_PREFIX_NAMES = new Set(['万荣稷王庙', '稷山稷王庙', '正定开元寺', '泉州开元寺']);
+
 function conciseMapName(shortName: string): string {
-  const cleaned = shortName
-    .replace(/东大殿|大殿|双塔|古建群|（.*）|·.*/g, '')
-    .replace(/^(大同|朔州|太原|平遥|介休|晋城|高平|长治|平顺|长子|浑源|五台|新绛|稷山|万荣|永济|蓟州|正定|涞源|蔚县|义县|敦煌|西安|蓝田|韩城|洛阳|开封|天水|张掖|青海|泰安|济南|曲阜|苏州|南京|上海|宁波|杭州|庆元|武义|福州|泉州|广州|容县|重庆|安岳|平武|大理|呼和浩特|当阳|钟祥|襄阳|利川|黄梅)/, '');
+  const base = shortName.replace(/东大殿|大殿|双塔|古建群|（.*）|·.*/g, '');
+  if (KEEP_PREFIX_NAMES.has(base)) return base;
+  const cleaned = base.replace(
+    /^(大同|朔州|太原|平遥|介休|晋城|高平|长治|平顺|长子|浑源|五台|新绛|稷山|万荣|永济|蓟州|正定|涞源|蔚县|义县|敦煌|西安|蓝田|韩城|洛阳|开封|天水|张掖|青海|泰安|济南|曲阜|苏州|南京|上海|宁波|杭州|庆元|武义|福州|泉州|广州|容县|重庆|安岳|平武|大理|呼和浩特|当阳|钟祥|襄阳|利川|黄梅)/,
+    ''
+  );
   return cleaned.length >= 2 ? cleaned : shortName.slice(0, 4);
 }
 
