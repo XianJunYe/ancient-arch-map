@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Star,
@@ -16,6 +16,8 @@ import {
   Trophy,
   ArrowUpDown,
   Satellite,
+  Box,
+  Mountain,
 } from 'lucide-react';
 import {
   HERITAGE_SITES,
@@ -25,6 +27,14 @@ import {
 } from './data/heritageSites';
 import { GeoMapCanvas } from './components/GeoMapCanvas';
 import { useCheckInStore } from './hooks/useCheckInStore';
+import { hasFine3DModel } from './three/fineModelRegistry';
+
+const Terrain3DCanvas = lazy(() =>
+  import('./components/Terrain3DCanvas').then((m) => ({ default: m.Terrain3DCanvas }))
+);
+const ArchStudio3D = lazy(() =>
+  import('./components/ArchStudio3D').then((m) => ({ default: m.ArchStudio3D }))
+);
 
 type StatusFilter = 'all' | 'visited' | 'wishlist' | 'unmarked' | 'T0';
 type SortMode = 'rank' | 'era-asc' | 'status';
@@ -34,11 +44,37 @@ const BASE_URL = import.meta.env.BASE_URL;
 const heroSrc = (id: string) => `${BASE_URL}photos/${id}.jpg?${PHOTO_VER}`;
 const thumbSrc = (id: string) => `${BASE_URL}thumbs/${id}.jpg?${PHOTO_VER}`;
 
+function readInitialUrlState() {
+  if (typeof window === 'undefined') {
+    return {
+      siteId: 'foguangsi',
+      province: 'ALL',
+      mapMode: '2d' as '2d' | '3d-terrain',
+      studio3DSiteId: null as string | null,
+    };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawSite = params.get('site');
+  const validSite = rawSite && HERITAGE_SITES.some((s) => s.id === rawSite) ? rawSite : 'foguangsi';
+  const rawProv = params.get('prov');
+  const validProv =
+    rawProv && HERITAGE_SITES.some((s) => s.province === rawProv) ? rawProv : 'ALL';
+  const mapMode: '2d' | '3d-terrain' = params.get('mode') === '3d' ? '3d-terrain' : '2d';
+  const wantStudio = params.get('studio') === '1' && hasFine3DModel(validSite);
+  return {
+    siteId: validSite,
+    province: validProv,
+    mapMode,
+    studio3DSiteId: wantStudio ? validSite : null,
+  };
+}
+
 export const App: React.FC = () => {
   const { records, setStatus, updateDetails, exportBackup, importBackup } = useCheckInStore();
+  const init = useMemo(() => readInitialUrlState(), []);
 
-  const [selectedProvince, setSelectedProvince] = useState<string>('ALL');
-  const [activeSiteId, setActiveSiteId] = useState<string>('foguangsi');
+  const [selectedProvince, setSelectedProvince] = useState<string>(init.province);
+  const [activeSiteId, setActiveSiteId] = useState<string>(init.siteId);
 
   // Filters & Sort
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -51,8 +87,26 @@ export const App: React.FC = () => {
   const [heroReady, setHeroReady] = useState<boolean>(false);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
   const [flyRequest, setFlyRequest] = useState<{ siteId: string; zoom: number; seq: number } | null>(null);
+  const [mapMode, setMapMode] = useState<'2d' | '3d-terrain'>(init.mapMode);
+  const [studio3DSiteId, setStudio3DSiteId] = useState<string | null>(init.studio3DSiteId);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Keep URL query params synced with current site / province / 3D mode / 3D studio so refresh stays in place
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('site', activeSiteId);
+    if (selectedProvince !== 'ALL') params.set('prov', selectedProvince);
+    else params.delete('prov');
+    if (mapMode === '3d-terrain') params.set('mode', '3d');
+    else params.delete('mode');
+    if (studio3DSiteId) params.set('studio', '1');
+    else params.delete('studio');
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [activeSiteId, selectedProvince, mapMode, studio3DSiteId]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -206,7 +260,7 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#121110] text-[#efe9df] pb-12">
       {toastMsg && (
-        <div className="fixed top-4 right-4 z-50 px-4 py-2.5 rounded-xl bg-[#25211c] border border-[#d4af73] text-xs font-medium text-[#f8eedc] shadow-2xl">
+        <div className="fixed top-4 right-4 z-[1100] px-4 py-2.5 rounded-xl bg-[#25211c] border border-[#d4af73] text-xs font-medium text-[#f8eedc] shadow-2xl">
           {toastMsg}
         </div>
       )}
@@ -414,18 +468,40 @@ export const App: React.FC = () => {
 
       {/* Main Two-Column Workspace */}
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left 7 Cols: Unified National Map + Ranked Gallery */}
+        {/* Left 7 Cols: Unified National Map (2D Satellite / 3D Terrain) + Ranked Gallery */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
-          <GeoMapCanvas
-            sites={filteredSites}
-            allSites={HERITAGE_SITES}
-            activeSiteId={activeSite.id}
-            onSelectSite={handleSelectSite}
-            records={records}
-            selectedProvince={selectedProvince}
-            onSelectProvince={setSelectedProvince}
-            flyRequest={flyRequest}
-          />
+          {mapMode === '2d' ? (
+            <GeoMapCanvas
+              sites={filteredSites}
+              allSites={HERITAGE_SITES}
+              activeSiteId={activeSite.id}
+              onSelectSite={handleSelectSite}
+              records={records}
+              selectedProvince={selectedProvince}
+              onSelectProvince={setSelectedProvince}
+              flyRequest={flyRequest}
+              onSwitchTo3DTerrain={() => setMapMode('3d-terrain')}
+            />
+          ) : (
+            <Suspense
+              fallback={
+                <div className="w-full h-[540px] rounded-2xl border border-[#d4af73]/25 bg-[#161513] flex items-center justify-center text-xs text-[#d4af73]">
+                  正在加载 3D 实景山川地形沙盘…
+                </div>
+              }
+            >
+              <Terrain3DCanvas
+                sites={filteredSites}
+                allSites={HERITAGE_SITES}
+                activeSiteId={activeSite.id}
+                onSelectSite={handleSelectSite}
+                records={records}
+                onSwitchTo2D={() => setMapMode('2d')}
+                hasFine3D={hasFine3DModel(activeSite.id)}
+                onOpenFine3D={() => setStudio3DSiteId(activeSite.id)}
+              />
+            </Suspense>
+          )}
 
           {/* Ranked Gallery Cards Grid below map */}
           <section className="rounded-2xl border border-white/10 bg-[#171614] p-4 space-y-3">
@@ -479,6 +555,11 @@ export const App: React.FC = () => {
                         >
                           #{site.rank}
                         </span>
+                        {hasFine3DModel(site.id) && (
+                          <span className="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded bg-[#181410]/90 border border-[#f0c059]/70 text-[9px] font-mono font-bold text-[#f7d586] shadow">
+                            3D
+                          </span>
+                        )}
                       </div>
 
                       <div className="min-w-0 flex-1">
@@ -565,19 +646,39 @@ export const App: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  {hasFine3DModel(activeSite.id) && (
+                    <button
+                      onClick={() => setStudio3DSiteId(activeSite.id)}
+                      title="打开精雕 3D 营造拆解工坊（可逐层爆炸拆解与斗拱特写）"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#f0c059] to-[#cf9128] hover:brightness-105 text-[11px] font-bold text-[#181410] shadow-lg transition"
+                    >
+                      <Box className="w-3.5 h-3.5" />
+                      <span>3D 拆解</span>
+                    </button>
+                  )}
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      if (mapMode === '3d-terrain') {
+                        setMapMode('2d');
+                      }
                       setFlyRequest((prev) => ({
                         siteId: activeSite.id,
                         zoom: 16.5,
                         seq: (prev?.seq || 0) + 1,
-                      }))
-                    }
+                      }));
+                    }}
                     title="在左侧卫星图上俯瞰该古建屋顶与院落格局"
                     className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-black/65 hover:bg-[#2b2319]/90 backdrop-blur-md border border-[#d4af73]/45 text-[11px] font-semibold text-[#f5d284] transition"
                   >
                     <Satellite className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">卫星俯瞰</span>
+                  </button>
+                  <button
+                    onClick={() => setMapMode(mapMode === '3d-terrain' ? '2d' : '3d-terrain')}
+                    title="在 3D 实景山川地形沙盘中查看周边山势"
+                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-black/65 hover:bg-[#2b2319]/90 backdrop-blur-md border border-white/15 text-[11px] font-medium text-[#e9dfd0] transition"
+                  >
+                    <Mountain className="w-3.5 h-3.5 text-[#f0c568]" />
                   </button>
                   <button
                     onClick={() => stepSite(-1)}
@@ -644,6 +745,30 @@ export const App: React.FC = () => {
                   </span>
                 ))}
               </div>
+
+              {hasFine3DModel(activeSite.id) && (
+                <button
+                  onClick={() => setStudio3DSiteId(activeSite.id)}
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#2c2317] via-[#241d15] to-[#1d1812] hover:from-[#362b1c] border border-[#d4af73]/45 text-left transition group shadow-md"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#f0c059] to-[#c68420] flex items-center justify-center text-[#181410] shrink-0 shadow">
+                      <Box className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#f9e1a0]">
+                        精雕 3D 营造拆解工坊已上线（首作）
+                      </div>
+                      <div className="text-[11px] text-[#c4b69e] truncate">
+                        支持五层爆炸拆解、七铺作斗拱特写、内部月梁大叉手与白模视图
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-xs font-bold text-[#f2c66d] group-hover:translate-x-0.5 transition shrink-0">
+                    进入把玩 →
+                  </span>
+                </button>
+              )}
 
               <div className="rounded-xl bg-[#201d19] border border-[#d4af73]/20 p-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -747,7 +872,7 @@ export const App: React.FC = () => {
       {lightboxOpen && (
         <div
           onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out"
+          className="fixed inset-0 z-[1000] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out"
         >
           <div className="relative max-w-5xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
             <img
@@ -768,6 +893,17 @@ export const App: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {studio3DSiteId && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[1000] bg-black/85 backdrop-blur-md flex items-center justify-center text-sm text-[#f0c568]">
+              正在装配 3D 大木作营造工坊（3,000+ 构件）…
+            </div>
+          }
+        >
+          <ArchStudio3D siteId={studio3DSiteId} onClose={() => setStudio3DSiteId(null)} />
+        </Suspense>
       )}
     </div>
   );

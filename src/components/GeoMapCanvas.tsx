@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { ZoomIn, ZoomOut, Maximize2, Compass, Layers, RotateCcw, Satellite, Eye } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Compass, Layers, RotateCcw, Satellite, Eye, Mountain } from 'lucide-react';
 import type { HeritageSite } from '../data/heritageSites';
 import type { CheckInMap } from '../hooks/useCheckInStore';
 
@@ -16,10 +16,37 @@ interface GeoMapCanvasProps {
   selectedProvince: string;
   onSelectProvince: (prov: string) => void;
   flyRequest?: { siteId: string; zoom: number; seq: number } | null;
+  onSwitchTo3DTerrain?: () => void;
 }
 
 const PHOTO_VER = 'v5';
 const BASE_URL = import.meta.env.BASE_URL;
+const MAP_VIEW_STORAGE_KEY = 'ancient_arch_map_view_v1';
+
+interface SavedMapView {
+  lat: number;
+  lng: number;
+  zoom: number;
+  baseStyle: BaseMapStyle;
+}
+
+function loadSavedMapView(): SavedMapView | null {
+  try {
+    const raw = sessionStorage.getItem(MAP_VIEW_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed?.lat === 'number' &&
+      typeof parsed?.lng === 'number' &&
+      typeof parsed?.zoom === 'number'
+    ) {
+      return parsed as SavedMapView;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 // Standard GCJ-02 -> WGS-84 conversion so pins & borders align within ~1m on both Gaode and Esri satellite tiles
 function outOfChina(lon: number, lat: number): boolean {
@@ -158,6 +185,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
   selectedProvince,
   onSelectProvince,
   flyRequest,
+  onSwitchTo3DTerrain,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -166,9 +194,13 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
   const markersMapRef = useRef<Map<string, { marker: L.Marker; sig: string }>>(new Map());
   const tetherLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const [baseStyle, setBaseStyle] = useState<BaseMapStyle>('gaode-sat');
+  const savedInitRef = useRef<SavedMapView | null>(loadSavedMapView());
+  const prevProvRef = useRef<string>(selectedProvince);
+  const [baseStyle, setBaseStyle] = useState<BaseMapStyle>(
+    savedInitRef.current?.baseStyle || 'gaode-sat'
+  );
   const [chinaGeoRaw, setChinaGeoRaw] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [zoomLevel, setZoomLevel] = useState<number>(4);
+  const [zoomLevel, setZoomLevel] = useState<number>(savedInitRef.current?.zoom || 4);
 
   // Keep latest callbacks/props in refs for Leaflet event listeners
   const latestRef = useRef({
@@ -459,9 +491,10 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    const saved = savedInitRef.current;
     const map = L.map(containerRef.current, {
-      center: [35.3, 106.5],
-      zoom: 4,
+      center: saved ? [saved.lat, saved.lng] : [35.3, 106.5],
+      zoom: saved ? saved.zoom : 4,
       minZoom: 3,
       maxZoom: 18,
       zoomSnap: 0.5,
@@ -475,7 +508,24 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
     tetherLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
-    map.on('zoomend moveend', syncMarkersLayout);
+    const handleViewChange = () => {
+      syncMarkersLayout();
+      try {
+        const c = map.getCenter();
+        sessionStorage.setItem(
+          MAP_VIEW_STORAGE_KEY,
+          JSON.stringify({
+            lat: Number(c.lat.toFixed(6)),
+            lng: Number(c.lng.toFixed(6)),
+            zoom: map.getZoom(),
+            baseStyle: latestRef.current.baseStyle,
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+    };
+    map.on('zoomend moveend', handleViewChange);
 
     const ro = new ResizeObserver(() => {
       map.invalidateSize({ pan: false });
@@ -543,6 +593,20 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
     }
 
     syncMarkersLayout();
+    try {
+      const c = map.getCenter();
+      sessionStorage.setItem(
+        MAP_VIEW_STORAGE_KEY,
+        JSON.stringify({
+          lat: Number(c.lat.toFixed(6)),
+          lng: Number(c.lng.toFixed(6)),
+          zoom: map.getZoom(),
+          baseStyle,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
   }, [baseStyle, syncMarkersLayout]);
 
   // Render translucent golden Province Borders over satellite / ink canvas
@@ -644,8 +708,10 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
     }
   }, [activeSiteId]);
 
-  // Fly smoothly to selected province bounds
+  // Fly smoothly to selected province bounds (skip initial mount so refresh restores exact viewport)
   useEffect(() => {
+    if (prevProvRef.current === selectedProvince) return;
+    prevProvRef.current = selectedProvince;
     const map = mapRef.current;
     if (!map) return;
 
@@ -728,7 +794,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
   }, [allSites, activeSiteId]);
 
   return (
-    <div className="relative w-full rounded-2xl border border-[#d4af73]/25 bg-[#161513] overflow-hidden shadow-2xl">
+    <div className="relative isolate w-full rounded-2xl border border-[#d4af73]/25 bg-[#161513] overflow-hidden shadow-2xl">
       {/* Top Toolbar: Map Title + Satellite Base Layer Switcher + Semantic Zoom Pills */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-white/10 bg-[#1c1a17]/95 text-xs">
         <div className="flex items-center gap-2 flex-wrap">
@@ -773,6 +839,16 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
                 {label}
               </button>
             ))}
+            {onSwitchTo3DTerrain && (
+              <button
+                onClick={onSwitchTo3DTerrain}
+                title="切换至 MapLibre 真实高程 3D 实景山川地形沙盘"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold bg-[#2b2318] hover:bg-[#3a2f1f] text-[#f4cc76] border border-[#d4af73]/40 ml-0.5 transition"
+              >
+                <Mountain className="w-3 h-3" />
+                <span>3D 山川</span>
+              </button>
+            )}
           </div>
 
           {/* 4-Stage Semantic Zoom Switcher */}
