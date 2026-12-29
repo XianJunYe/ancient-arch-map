@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { ZoomIn, ZoomOut, Maximize2, Compass, Layers, RotateCcw, Satellite, Eye, Mountain } from 'lucide-react';
-import type { HeritageSite } from '../data/heritageSites';
+import { shortDynastyLabel, type HeritageSite } from '../data/heritageSites';
 import type { CheckInMap } from '../hooks/useCheckInStore';
 
 export type LodStage = 1 | 2 | 3 | 4;
@@ -16,6 +16,7 @@ interface GeoMapCanvasProps {
   selectedProvince: string;
   onSelectProvince: (prov: string) => void;
   flyRequest?: { siteId: string; zoom: number; seq: number } | null;
+  fitBoundsSeq?: number;
   onSwitchTo3DTerrain?: () => void;
 }
 
@@ -101,13 +102,6 @@ function conciseMapName(shortName: string): string {
   return cleaned.length >= 2 ? cleaned : shortName.slice(0, 4);
 }
 
-function shortEraChar(era: HeritageSite['eraCategory']): string {
-  if (era === '唐五代') return '唐';
-  if (era === '宋辽金') return '宋辽';
-  if (era === '元代') return '元';
-  return '明清';
-}
-
 function zoomToLodStage(z: number): LodStage {
   if (z < 5.5) return 1;
   if (z < 7.5) return 2;
@@ -161,7 +155,7 @@ function buildPinIconHtml(
   } else if (mode === 'era-pill') {
     const posStyle = side === 'right' ? 'left:9px;' : 'right:9px;';
     const borderCol = isActive ? '#f7d27a' : dotColor;
-    const era = shortEraChar(site.eraCategory);
+    const era = shortDynastyLabel(site);
     labelHtml = `<span class="arch-pin-pill" style="${posStyle}border:1px solid ${borderCol};color:#f6eee0">${shortLabel} <span style="color:#b5a894;font-weight:400">· ${era}</span></span>`;
   } else if (mode === 'photo-card') {
     const posStyle = side === 'right' ? 'left:10px;' : 'right:10px;';
@@ -185,6 +179,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
   selectedProvince,
   onSelectProvince,
   flyRequest,
+  fitBoundsSeq,
   onSwitchTo3DTerrain,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -432,7 +427,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
 
       const sig = `${finalMode}|${finalSide}|${isSelected ? 1 : 0}|${status}`;
       const zOffset = isSelected ? 2000 : 500 - site.rank;
-      const tipText = `#${site.rank} ${site.shortName} · ${site.eraCategory}`;
+      const tipText = `#${site.rank} ${site.shortName} · ${shortDynastyLabel(site)}`;
 
       const existing = markersMapRef.current.get(site.id);
       if (!existing) {
@@ -741,6 +736,21 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
     const isWgs = curStyle === 'esri-sat';
     map.flyTo(siteLatLng(target, isWgs), flyRequest.zoom, { duration: 1.0 });
   }, [flyRequest?.seq]);
+
+  // Smoothly frame all currently filtered sites when switching a curated collection
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !fitBoundsSeq) return;
+    const curSites = latestRef.current.sites;
+    if (curSites.length === 0) return;
+    const isWgs = latestRef.current.baseStyle === 'esri-sat';
+    if (curSites.length === 1) {
+      map.flyTo(siteLatLng(curSites[0], isWgs), 11, { duration: 0.75 });
+      return;
+    }
+    const bounds = L.latLngBounds(curSites.map((s) => siteLatLng(s, isWgs)));
+    map.flyToBounds(bounds.pad(0.28), { maxZoom: 9.2, duration: 0.75 });
+  }, [fitBoundsSeq]);
 
   const lodStage = zoomToLodStage(zoomLevel);
 

@@ -18,13 +18,16 @@ import {
   Satellite,
   Box,
   Mountain,
+  Bookmark,
 } from 'lucide-react';
 import {
   HERITAGE_SITES,
+  shortDynastyLabel,
   type ArchCategory,
   type EraCategory,
   type HeritageSite,
 } from './data/heritageSites';
+import { ARCH_COLLECTIONS, type ArchCollection } from './data/archCollections';
 import { GeoMapCanvas } from './components/GeoMapCanvas';
 import { useCheckInStore } from './hooks/useCheckInStore';
 import { hasFine3DModel } from './three/fineModelRegistry';
@@ -49,6 +52,7 @@ function readInitialUrlState() {
     return {
       siteId: 'foguangsi',
       province: 'ALL',
+      collectionId: null as string | null,
       mapMode: '2d' as '2d' | '3d-terrain',
       studio3DSiteId: null as string | null,
     };
@@ -59,11 +63,14 @@ function readInitialUrlState() {
   const rawProv = params.get('prov');
   const validProv =
     rawProv && HERITAGE_SITES.some((s) => s.province === rawProv) ? rawProv : 'ALL';
+  const rawCol = params.get('col');
+  const validCol = rawCol && ARCH_COLLECTIONS.some((c) => c.id === rawCol) ? rawCol : null;
   const mapMode: '2d' | '3d-terrain' = params.get('mode') === '3d' ? '3d-terrain' : '2d';
   const wantStudio = params.get('studio') === '1' && hasFine3DModel(validSite);
   return {
     siteId: validSite,
     province: validProv,
+    collectionId: validCol,
     mapMode,
     studio3DSiteId: wantStudio ? validSite : null,
   };
@@ -74,6 +81,7 @@ export const App: React.FC = () => {
   const init = useMemo(() => readInitialUrlState(), []);
 
   const [selectedProvince, setSelectedProvince] = useState<string>(init.province);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(init.collectionId);
   const [activeSiteId, setActiveSiteId] = useState<string>(init.siteId);
 
   // Filters & Sort
@@ -87,18 +95,21 @@ export const App: React.FC = () => {
   const [heroReady, setHeroReady] = useState<boolean>(false);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
   const [flyRequest, setFlyRequest] = useState<{ siteId: string; zoom: number; seq: number } | null>(null);
+  const [fitBoundsSeq, setFitBoundsSeq] = useState<number>(0);
   const [mapMode, setMapMode] = useState<'2d' | '3d-terrain'>(init.mapMode);
   const [studio3DSiteId, setStudio3DSiteId] = useState<string | null>(init.studio3DSiteId);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Keep URL query params synced with current site / province / 3D mode / 3D studio so refresh stays in place
+  // Keep URL query params synced with current site / province / collection / 3D mode / 3D studio so refresh stays in place
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     params.set('site', activeSiteId);
     if (selectedProvince !== 'ALL') params.set('prov', selectedProvince);
     else params.delete('prov');
+    if (selectedCollectionId) params.set('col', selectedCollectionId);
+    else params.delete('col');
     if (mapMode === '3d-terrain') params.set('mode', '3d');
     else params.delete('mode');
     if (studio3DSiteId) params.set('studio', '1');
@@ -106,7 +117,7 @@ export const App: React.FC = () => {
     const qs = params.toString();
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [activeSiteId, selectedProvince, mapMode, studio3DSiteId]);
+  }, [activeSiteId, selectedProvince, selectedCollectionId, mapMode, studio3DSiteId]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -142,9 +153,49 @@ export const App: React.FC = () => {
     };
   }, [records]);
 
+  const activeCollection: ArchCollection | null = useMemo(() => {
+    if (!selectedCollectionId) return null;
+    return ARCH_COLLECTIONS.find((c) => c.id === selectedCollectionId) || null;
+  }, [selectedCollectionId]);
+
+  const collectionProgressMap = useMemo(() => {
+    const out: Record<string, { visited: number; total: number }> = {};
+    for (const col of ARCH_COLLECTIONS) {
+      let visited = 0;
+      for (const id of col.siteIds) {
+        if (records[id]?.status === 'visited') visited++;
+      }
+      out[col.id] = { visited, total: col.siteIds.length };
+    }
+    return out;
+  }, [records]);
+
+  const handleSelectCollection = useCallback((colId: string | null) => {
+    if (!colId || colId === selectedCollectionId) {
+      setSelectedCollectionId(null);
+      return;
+    }
+    const col = ARCH_COLLECTIONS.find((c) => c.id === colId);
+    if (!col) return;
+    setSelectedCollectionId(col.id);
+    // Clear conflicting filters so every monument in the collection appears cleanly on the map
+    setSelectedProvince('ALL');
+    setStatusFilter('all');
+    setEraFilter('ALL');
+    setCatFilter('ALL');
+    setSearchQuery('');
+    if (col.siteIds.length > 0) {
+      setHeroReady(decodedSetRef.current.has(col.siteIds[0]));
+      setActiveSiteId(col.siteIds[0]);
+    }
+    setFitBoundsSeq((n) => n + 1);
+  }, [selectedCollectionId]);
+
   // Filtered & Sorted sites
   const filteredSites = useMemo(() => {
+    const colSet = activeCollection ? new Set(activeCollection.siteIds) : null;
     const matched = HERITAGE_SITES.filter((site) => {
+      if (colSet && !colSet.has(site.id)) return false;
       if (selectedProvince !== 'ALL' && site.province !== selectedProvince) return false;
 
       const st = records[site.id]?.status || 'none';
@@ -165,6 +216,10 @@ export const App: React.FC = () => {
     });
 
     return matched.sort((a, b) => {
+      // Preserve curated chronological/canonical order inside a collection unless user chose a specific sort
+      if (activeCollection && sortMode === 'rank') {
+        return activeCollection.siteIds.indexOf(a.id) - activeCollection.siteIds.indexOf(b.id);
+      }
       if (sortMode === 'era-asc') {
         return a.eraYear - b.eraYear || a.rank - b.rank;
       }
@@ -177,7 +232,7 @@ export const App: React.FC = () => {
       }
       return a.rank - b.rank;
     });
-  }, [selectedProvince, records, statusFilter, eraFilter, catFilter, searchQuery, sortMode]);
+  }, [activeCollection, selectedProvince, records, statusFilter, eraFilter, catFilter, searchQuery, sortMode]);
 
   const activeSite: HeritageSite = useMemo(() => {
     return HERITAGE_SITES.find((s) => s.id === activeSiteId) || filteredSites[0] || HERITAGE_SITES[0];
@@ -255,7 +310,7 @@ export const App: React.FC = () => {
   };
 
   const hasActiveFilters =
-    selectedProvince !== 'ALL' || statusFilter !== 'all' || eraFilter !== 'ALL' || catFilter !== 'ALL' || Boolean(searchQuery);
+    Boolean(selectedCollectionId) || selectedProvince !== 'ALL' || statusFilter !== 'all' || eraFilter !== 'ALL' || catFilter !== 'ALL' || Boolean(searchQuery);
 
   return (
     <div className="min-h-screen bg-[#121110] text-[#efe9df] pb-12">
@@ -450,6 +505,7 @@ export const App: React.FC = () => {
             {hasActiveFilters && (
               <button
                 onClick={() => {
+                  setSelectedCollectionId(null);
                   setSelectedProvince('ALL');
                   setStatusFilter('all');
                   setEraFilter('ALL');
@@ -464,6 +520,138 @@ export const App: React.FC = () => {
             )}
           </div>
         </div>
+
+        {/* Curated Ancient Architecture Collections Strip (唐代木构 / 八大辽构 / 五代木构 / 四大石窟 ...) */}
+        <div className="mt-2.5 rounded-xl bg-[#171513] border border-white/8 px-3 py-2 flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#d4af73] shrink-0 pr-1 border-r border-white/10">
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>古建集合</span>
+          </span>
+          <button
+            onClick={() => setSelectedCollectionId(null)}
+            className={`px-2.5 py-1 rounded-lg font-medium transition shrink-0 ${
+              !selectedCollectionId
+                ? 'bg-[#2a2620] text-[#f5ecd9] border border-[#d4af73]/45'
+                : 'text-[#a39988] hover:text-white hover:bg-white/5'
+            }`}
+          >
+            全部 ({HERITAGE_SITES.length})
+          </button>
+          {ARCH_COLLECTIONS.map((col) => {
+            const isSel = selectedCollectionId === col.id;
+            const prog = collectionProgressMap[col.id];
+            const completed = prog.visited === prog.total && prog.total > 0;
+            return (
+              <button
+                key={col.id}
+                onClick={() => handleSelectCollection(col.id)}
+                title={`${col.name} · ${col.subtitle}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium transition shrink-0 border ${
+                  isSel
+                    ? 'bg-[#262119] text-[#faf2e3] shadow-sm'
+                    : 'bg-[#1e1c19] text-[#cfc4b2] border-white/6 hover:border-white/20 hover:text-white'
+                }`}
+                style={isSel ? { borderColor: col.accent } : undefined}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: completed ? '#34d399' : col.accent }}
+                />
+                <span>{col.shortName}</span>
+                <span
+                  className={`font-mono text-[10.5px] px-1.5 py-0.2 rounded ${
+                    completed
+                      ? 'bg-[#34d399]/20 text-[#6ee7b7]'
+                      : isSel
+                        ? 'bg-white/12 text-[#f6e4bc]'
+                        : 'bg-white/6 text-[#9e9382]'
+                  }`}
+                >
+                  {prog.visited}/{prog.total}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Collection Dossier Banner with Clickable Member Checklist */}
+        {activeCollection && (
+          <div
+            className="mt-2.5 rounded-xl bg-[#1a1714] border px-4 py-3 space-y-2.5"
+            style={{ borderColor: `${activeCollection.accent}55` }}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: activeCollection.accent }}
+                  />
+                  <h2 className="text-sm font-bold text-[#faf2e2]">{activeCollection.name}</h2>
+                  <span
+                    className="text-[10.5px] font-mono px-2 py-0.5 rounded-full border"
+                    style={{
+                      color: activeCollection.accent,
+                      borderColor: `${activeCollection.accent}55`,
+                      backgroundColor: `${activeCollection.accent}18`,
+                    }}
+                  >
+                    {activeCollection.badge}
+                  </span>
+                  <span className="text-[11px] font-mono text-[#6ee7b7]">
+                    已打卡 {collectionProgressMap[activeCollection.id].visited} / {collectionProgressMap[activeCollection.id].total}
+                  </span>
+                </div>
+                <p className="text-xs text-[#c7bca9] leading-relaxed">{activeCollection.subtitle}</p>
+                {activeCollection.note && (
+                  <p className="text-[11px] text-[#9b907f]">{activeCollection.note}</p>
+                )}
+              </div>
+              <button
+                onClick={() => setSelectedCollectionId(null)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-xs text-[#e3d9c8] shrink-0 transition"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>退出集合</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeCollection.siteIds.map((sid, idx) => {
+                const s = HERITAGE_SITES.find((x) => x.id === sid);
+                if (!s) return null;
+                const st = records[sid]?.status || 'none';
+                const isAct = activeSite.id === sid;
+                return (
+                  <button
+                    key={sid}
+                    onClick={() => {
+                      handleSelectSite(sid);
+                      setFlyRequest((prev) => ({ siteId: sid, zoom: 11.5, seq: (prev?.seq || 0) + 1 }));
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition ${
+                      isAct
+                        ? 'bg-[#2c251b] text-[#fff6e5] font-semibold'
+                        : 'bg-[#141311] text-[#d0c5b4] border-white/8 hover:border-white/25 hover:text-white'
+                    }`}
+                    style={isAct ? { borderColor: activeCollection.accent } : undefined}
+                  >
+                    <span className="font-mono text-[10px] text-[#8d8272]">{idx + 1}.</span>
+                    {st === 'visited' ? (
+                      <CheckCircle2 className="w-3 h-3 text-[#34d399]" />
+                    ) : st === 'wishlist' ? (
+                      <Star className="w-3 h-3 text-[#f46449]" />
+                    ) : (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#6d6558]" />
+                    )}
+                    <span>{s.shortName}</span>
+                    <span className="text-[10px] text-[#938878]">· {shortDynastyLabel(s)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main Two-Column Workspace */}
@@ -480,6 +668,7 @@ export const App: React.FC = () => {
               selectedProvince={selectedProvince}
               onSelectProvince={setSelectedProvince}
               flyRequest={flyRequest}
+              fitBoundsSeq={fitBoundsSeq}
               onSwitchTo3DTerrain={() => setMapMode('3d-terrain')}
             />
           ) : (
@@ -581,7 +770,7 @@ export const App: React.FC = () => {
                           {site.county}
                         </p>
                         <p className="text-[10px] text-[#887e6e] truncate mt-0.5">
-                          公元{site.eraYear}年 · {site.eraCategory} · {site.categories[0]}
+                          公元{site.eraYear}年 · {shortDynastyLabel(site)} · {site.categories[0]}
                         </p>
                       </div>
                     </div>

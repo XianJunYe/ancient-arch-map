@@ -50,6 +50,48 @@ export interface HeritageSite {
   modelSpec: Model3DSpec;
 }
 
+/** Extract accurate concise dynasty tag (e.g. 北魏, 辽, 金, 五代, 隋, 西夏) from site.dynasty instead of coarse filter buckets */
+export function shortDynastyLabel(site: HeritageSite): string {
+  const full = site.dynasty;
+  const head = full.split('·')[0].trim();
+
+  if (/十六国/.test(head)) return '十六国—元';
+  if (/北魏.*盛唐/.test(head)) return '北魏—唐';
+  if (/北魏始建/.test(head) && /明清/.test(full)) return '北魏/明清';
+  if (/北魏/.test(head)) return '北魏';
+  if (/东汉/.test(head)) return '东汉';
+  if (/吐蕃/.test(head)) return '吐蕃/清';
+  if (/隋代/.test(head) && /元代/.test(full)) return '隋/元';
+  if (/隋/.test(head)) return '隋';
+  if (/西夏/.test(head)) return '西夏';
+  if (/五代宋金元明清/.test(head)) return '五代—清';
+  if (/五代/.test(head)) return '五代';
+  if (/晚唐至南宋|唐至北宋|唐宋/.test(head)) return '唐宋';
+  if (/唐/.test(head)) return '唐';
+  if (/辽金/.test(head)) return '辽金';
+  if (/辽/.test(head)) return '辽';
+  if (/北宋至元/.test(head)) return '宋元';
+  if (/北宋/.test(head)) return '北宋';
+  if (/南宋/.test(head)) return '南宋';
+  if (/金元明清/.test(head)) return '金—清';
+  if (/金代/.test(head) && /明代/.test(full)) return '金/明';
+  if (/^金/.test(head)) return '金';
+  if (/宋元明/.test(head)) return '宋—明';
+  if (/宋元/.test(head)) return '宋元';
+  if (/宋/.test(head)) return '宋';
+  if (/元明/.test(head)) return '元明';
+  if (/^元/.test(head)) return '元';
+  if (/明清|明末至清/.test(head) || (/^明/.test(head) && /清康熙|清乾隆|清代/.test(full))) return '明清';
+  if (/清末民初/.test(head)) return '清末民初';
+  if (/^清/.test(head)) return '清';
+  if (/^明/.test(head)) return '明';
+
+  if (site.eraCategory === '唐五代') return '唐五代';
+  if (site.eraCategory === '宋辽金') return '宋辽金';
+  if (site.eraCategory === '元代') return '元';
+  return '明清';
+}
+
 export const HERITAGE_SITES: HeritageSite[] = [
   {
     "id": "foguangsi",
@@ -4974,6 +5016,46 @@ export const HERITAGE_SITES: HeritageSite[] = [
       "tileColor": "#485058",
       "woodColor": "#6c4936",
       "caption3D": ""
+    }
+  },
+  {
+    "id": "kaishansi",
+    "rank": 119,
+    "eraYear": 1054,
+    "name": "高碑店开善寺大雄宝殿",
+    "shortName": "高碑店开善寺",
+    "province": "河北",
+    "city": "保定市",
+    "county": "高碑店市",
+    "coords": [
+      115.989362,
+      39.246847
+    ],
+    "eraCategory": "宋辽金",
+    "dynasty": "辽重熙至清宁年间（约1054年）· 中国八大辽构之一",
+    "tier": "T0",
+    "categories": [
+      "木构"
+    ],
+    "highlights": "“中国八大辽构”之一，藏于河北高碑店新城镇东北隅。大雄宝殿面阔五间、单檐布瓦庑殿顶，殿内采用极其大胆的减柱造与移柱造，仅存四根金柱撑起宏阔佛殿空间。",
+    "mustSeeDetails": [
+      "珍贵辽代单檐庑殿顶与粗壮五铺作双杪斗拱，柱础下曾出土北宋“至和元宝”断代",
+      "罕见的减柱造与移柱造大木构空间布局，殿内开敞疏朗",
+      "距北京仅约一小时车程，可与涞源阁院寺、蓟州独乐寺串联刷齐京津冀辽构"
+    ],
+    "tips": "原新城县故城东北隅（俗称大佛寺），低调清静、免去人潮，是打卡“八大辽构”不可或缺的关键一站。",
+    "wikiQueries": [
+      "新城开善寺",
+      "开善寺 (高碑店)"
+    ],
+    "modelSpec": {
+      "archetype": "tang-hall",
+      "bays": 5,
+      "floors": 1,
+      "roofStyle": "wudian",
+      "tileColor": "#4c5259",
+      "woodColor": "#6d4834",
+      "caption3D": "辽代单檐庑殿顶减柱造大殿 · 中国八大辽构京畿孤珍"
     }
   }
 ];

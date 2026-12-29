@@ -1,0 +1,135 @@
+export interface ArchCollection {
+  id: string;
+  name: string;
+  shortName: string;
+  badge: string;
+  accent: string; // Tailwind/hex accent color
+  subtitle: string;
+  note?: string;
+  siteIds: string[];
+}
+
+export const ARCH_COLLECTIONS: ArchCollection[] = [
+  {
+    id: 'tang-timber',
+    name: '现存唐代木构（三座半）',
+    shortName: '唐代木构',
+    badge: '4 处 · 终极朝圣',
+    accent: '#f0b857',
+    subtitle: '全中国现存公认的纯唐代木结构建筑「三座半」：南禅寺、广仁王庙、佛光寺东大殿与正定开元寺钟楼下层。',
+    note: '注：原常列唐构的平顺天台庵现经大修题记考证为五代后唐长兴四年（933年），归入五代木构。',
+    siteIds: ['nanchansi', 'guangrenwangmiao', 'foguangsi', 'kaiyuansi-zhengding'],
+  },
+  {
+    id: 'eight-liao',
+    name: '中国八大辽构',
+    shortName: '八大辽构',
+    badge: '7 寺 · 8 座辽构',
+    accent: '#60a5fa',
+    subtitle: '中国仅存的八座辽代木构建筑（蓟州独乐寺独占观音阁与山门两座），上承大唐雄浑、下启宋式精微。',
+    note: '含：涞源阁院寺、蓟州独乐寺（观音阁+山门）、义县奉国寺、高碑店开善寺、大同华严寺、应县木塔、大同善化寺。',
+    siteIds: [
+      'geyuansi',
+      'dulesi',
+      'fengguosi',
+      'kaishansi',
+      'huayansi',
+      'yingxian-muta',
+      'shanhuasi',
+    ],
+  },
+  {
+    id: 'five-dynasties',
+    name: '五代十国木构',
+    shortName: '五代木构',
+    badge: '5 处 · 乱世孤珍',
+    accent: '#f59e0b',
+    subtitle: '唐宋交替乱世中幸存的五座十世纪高古木构，山西独占四座、福建福州留存江南唯一五代吴越国木构华林寺。',
+    siteIds: ['longmensi', 'tiantaian', 'dayunyuan', 'zhenguosi', 'hualinsi'],
+  },
+  {
+    id: 'four-grottoes',
+    name: '中国四大石窟（+大足）',
+    shortName: '四大石窟',
+    badge: '5 处 · 崖壁史诗',
+    accent: '#c084fc',
+    subtitle: '莫高窟、云冈、龙门、麦积山四大石窟，加晚唐至南宋的石窟收官丰碑重庆大足石刻。',
+    siteIds: ['mogaoku', 'yungang', 'longmen', 'maijishan', 'dazu'],
+  },
+  {
+    id: 'top-murals',
+    name: '寺观壁画巅峰',
+    shortName: '寺观壁画',
+    badge: '7 处 · 墙上丹青',
+    accent: '#34d399',
+    subtitle: '从唯一五代壁画大云院、唯一北宋大型壁画开化寺，到金代岩山寺、元代永乐宫/广胜寺/永安寺、明代法海寺。',
+    siteIds: [
+      'yonglegong',
+      'fahaisi',
+      'kaihuasi-gaoping',
+      'yanshansi',
+      'guangshengsi',
+      'yongansi-hunyuan',
+      'dayunyuan',
+    ],
+  },
+  {
+    id: 'top-sculptures',
+    name: '绝世悬塑与彩塑',
+    shortName: '悬塑彩塑',
+    badge: '8 处 · 满堂仙佛',
+    accent: '#f472b6',
+    subtitle: '隰县小西天、玉皇庙二十八星宿、铁佛寺二十四诸天、双林寺、观音堂、水陆庵、崇庆寺与灵岩寺。',
+    siteIds: [
+      'xiaoxitian',
+      'yuhuangmiao',
+      'tiefosi-gaoping',
+      'shuanglinsi',
+      'guanyintang',
+      'shuilu-an',
+      'chongqingsi',
+      'lingyansi',
+    ],
+  },
+  {
+    id: 'black-myth',
+    name: '《黑神话》古建取景朝圣',
+    shortName: '黑神话取景',
+    badge: '12 处 · 天命人',
+    accent: '#fb923c',
+    subtitle: '游戏核心古建原型一网打尽：小西天、玉皇庙、铁佛寺、佛光寺、应县木塔、悬空寺、云冈、广胜寺、双林寺、大足等。',
+    siteIds: [
+      'xiaoxitian',
+      'yuhuangmiao',
+      'tiefosi-gaoping',
+      'foguangsi',
+      'yingxian-muta',
+      'xuankongsi',
+      'yungang',
+      'guangshengsi',
+      'shuanglinsi',
+      'dazu',
+      'chongfusi',
+      'guanyintang',
+    ],
+  },
+  {
+    id: 'southern-shanxi',
+    name: '晋南运城·临汾古建精华',
+    shortName: '晋南精华',
+    badge: '9 处 · 周末自驾',
+    accent: '#38bdf8',
+    subtitle: '运城+临汾高密度国宝线：小西天、广胜寺、飞云楼、永乐宫、广仁王庙、万荣稷王庙、福胜寺、解州关帝庙、汾城古建群。',
+    siteIds: [
+      'xiaoxitian',
+      'guangshengsi',
+      'feiyunlou',
+      'yonglegong',
+      'guangrenwangmiao',
+      'wanrong-jiwangmiao',
+      'fushengsi',
+      'guandimiao',
+      'fencheng',
+    ],
+  },
+];
