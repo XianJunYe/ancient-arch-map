@@ -29,6 +29,7 @@ import {
 } from './data/heritageSites';
 import { ARCH_COLLECTIONS, type ArchCollection } from './data/archCollections';
 import { GeoMapCanvas } from './components/GeoMapCanvas';
+import { BrandLogo } from './components/BrandLogo';
 import { useCheckInStore } from './hooks/useCheckInStore';
 import { hasFine3DModel } from './three/fineModelRegistry';
 
@@ -324,9 +325,7 @@ export const App: React.FC = () => {
       <header className="border-b border-[#d4af73]/15 bg-[#171513]/95 sticky top-0 z-30 backdrop-blur-md">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#c95338] to-[#8f291b] flex items-center justify-center font-serif font-bold text-white text-base shadow-md border border-[#f5cf76]/30">
-              营造
-            </div>
+            <BrandLogo className="w-10 h-10 shrink-0 drop-shadow-[0_2px_8px_rgba(200,75,49,0.45)]" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-bold tracking-wide text-[#f6efe2]">
