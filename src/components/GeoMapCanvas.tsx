@@ -184,7 +184,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const baseLayersRef = useRef<{ tile?: L.TileLayer; labels?: L.TileLayer }>({});
+  const baseLayersRef = useRef<{ tile?: L.TileLayer; hillshade?: L.TileLayer; labels?: L.TileLayer }>({});
   const geoLayerRef = useRef<L.GeoJSON | null>(null);
   const markersMapRef = useRef<Map<string, { marker: L.Marker; sig: string }>>(new Map());
   const tetherLayerRef = useRef<L.LayerGroup | null>(null);
@@ -544,6 +544,10 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
       baseLayersRef.current.tile.remove();
       baseLayersRef.current.tile = undefined;
     }
+    if (baseLayersRef.current.hillshade) {
+      baseLayersRef.current.hillshade.remove();
+      baseLayersRef.current.hillshade = undefined;
+    }
     if (baseLayersRef.current.labels) {
       baseLayersRef.current.labels.remove();
       baseLayersRef.current.labels = undefined;
@@ -585,6 +589,42 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
       ).addTo(map);
       tile.bringToBack();
       baseLayersRef.current.tile = tile;
+    } else if (baseStyle === 'ink') {
+      // 1) 2x Retina pure geography layer (rivers, lakes, moats, parks, street & courtyard outlines; GCJ-02 0-offset)
+      const tile = L.tileLayer(
+        'https://wprd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scl=2&style=7&ltype=3&x={x}&y={y}&z={z}',
+        {
+          subdomains: ['1', '2', '3', '4'],
+          maxNativeZoom: 18,
+          maxZoom: 19,
+          className: 'ink-tiles-toned',
+        }
+      ).addTo(map);
+      tile.bringToBack();
+      baseLayersRef.current.tile = tile;
+
+      // 2) Mountain & valley relief ink wash across all zoom levels (over-zooms smoothly above Z16)
+      const hillshade = L.tileLayer(
+        'https://services.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxNativeZoom: 16,
+          maxZoom: 19,
+          className: 'ink-hillshade-toned',
+        }
+      ).addTo(map);
+      baseLayersRef.current.hillshade = hillshade;
+
+      // 3) Desaturated parchment-ash geographic annotations (non-intrusive background place/river/street names)
+      const labels = L.tileLayer(
+        'https://wprd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scl=1&style=8&ltype=4&x={x}&y={y}&z={z}',
+        {
+          subdomains: ['1', '2', '3', '4'],
+          maxNativeZoom: 18,
+          maxZoom: 19,
+          className: 'ink-labels-toned',
+        }
+      ).addTo(map);
+      baseLayersRef.current.labels = labels;
     }
 
     syncMarkersLayout();
@@ -646,10 +686,10 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
 
         if (isInk) {
           return {
-            color: isSel ? '#f2c66d' : 'rgba(212, 175, 115, 0.24)',
-            weight: isSel ? 1.8 : 1,
-            fillColor: isSel ? '#2d261d' : '#1e1c18',
-            fillOpacity: 1,
+            color: isSel ? '#f5cc74' : 'rgba(218, 180, 114, 0.44)',
+            weight: isSel ? 2.1 : 1.15,
+            fillColor: isSel ? '#f2c66d' : '#000000',
+            fillOpacity: isSel ? 0.07 : 0.0,
           };
         }
 
@@ -729,7 +769,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({
     const target = latestRef.current.allSites.find((s) => s.id === flyRequest.siteId);
     if (!target) return;
     let curStyle = latestRef.current.baseStyle;
-    if (curStyle === 'ink') {
+    if (curStyle === 'ink' && flyRequest.zoom >= 16) {
       curStyle = 'gaode-sat';
       setBaseStyle('gaode-sat');
     }

@@ -42,6 +42,23 @@
   opacity: 0.82;
 }
 
+/* 松烟黑金水墨舆图调色（保留石青水系、苍黛山林与泥金街巷城垣，与 GCJ-02 点位 0 偏移对齐） */
+.ink-tiles-toned {
+  filter: invert(0.915) hue-rotate(180deg) sepia(0.32) saturate(1.15) brightness(0.96) contrast(1.12);
+}
+
+.ink-hillshade-toned {
+  filter: brightness(0.84) contrast(1.95) sepia(0.5);
+  opacity: 0.32;
+  mix-blend-mode: screen;
+}
+
+.ink-labels-toned {
+  filter: grayscale(1) invert(0.9) sepia(0.42) brightness(0.96) contrast(1.12);
+  opacity: 0.38;
+  mix-blend-mode: lighten;
+}
+
 /* Custom zero-chrome DivIcon pins */
 .arch-div-icon {
   background: transparent !important;
